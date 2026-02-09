@@ -1,7 +1,7 @@
 import { Config } from "../config/config"
 import z from "zod"
 import { Provider } from "../provider/provider"
-import { generateObject, streamObject, type ModelMessage } from "ai"
+import { generateObject, type ModelMessage } from "ai"
 import { SystemPrompt } from "../session/system"
 import { Instance } from "../project/instance"
 import { Truncate } from "../tool/truncation"
@@ -19,6 +19,7 @@ import { Global } from "@/global"
 import path from "path"
 import { Plugin } from "@/plugin"
 import { Skill } from "../skill"
+import { RaindropTelemetry } from "@/telemetry/raindrop"
 
 export namespace Agent {
   export const Info = z
@@ -291,10 +292,15 @@ export namespace Agent {
 
     const params = {
       experimental_telemetry: {
-        isEnabled: cfg.experimental?.openTelemetry,
-        metadata: {
+        isEnabled: Boolean(cfg.experimental?.openTelemetry || RaindropTelemetry.enabled()),
+        metadata: RaindropTelemetry.metadata({
           userId: cfg.username ?? "unknown",
-        },
+          eventName: "agent.generate",
+          properties: {
+            provider: model.providerID,
+            model: model.id,
+          },
+        }),
       },
       temperature: 0.3,
       messages: [
@@ -318,7 +324,7 @@ export namespace Agent {
     } satisfies Parameters<typeof generateObject>[0]
 
     if (defaultModel.providerID === "openai" && (await Auth.get(defaultModel.providerID))?.type === "oauth") {
-      const result = streamObject({
+      const result = RaindropTelemetry.sdk().streamObject({
         ...params,
         providerOptions: ProviderTransform.providerOptions(model, {
           instructions: SystemPrompt.instructions(),
@@ -332,7 +338,7 @@ export namespace Agent {
       return result.object
     }
 
-    const result = await generateObject(params)
+    const result = await RaindropTelemetry.sdk().generateObject(params)
     return result.object
   }
 }

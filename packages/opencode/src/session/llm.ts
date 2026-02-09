@@ -2,7 +2,6 @@ import { Installation } from "@/installation"
 import { Provider } from "@/provider/provider"
 import { Log } from "@/util/log"
 import {
-  streamText,
   wrapLanguageModel,
   type ModelMessage,
   type StreamTextResult,
@@ -22,6 +21,7 @@ import { SystemPrompt } from "./system"
 import { Flag } from "@/flag/flag"
 import { PermissionNext } from "@/permission/next"
 import { Auth } from "@/auth"
+import { RaindropTelemetry } from "@/telemetry/raindrop"
 
 export namespace LLM {
   const log = Log.create({ service: "llm" })
@@ -180,7 +180,9 @@ export namespace LLM {
       })
     }
 
-    return streamText({
+    const eventName = input.agent.name === "title" ? "title" : "chat"
+
+    return RaindropTelemetry.sdk().streamText({
       onError(error) {
         l.error("stream error", {
           error,
@@ -256,11 +258,19 @@ export namespace LLM {
         ],
       }),
       experimental_telemetry: {
-        isEnabled: cfg.experimental?.openTelemetry,
-        metadata: {
+        isEnabled: Boolean(cfg.experimental?.openTelemetry || RaindropTelemetry.enabled()),
+        metadata: RaindropTelemetry.metadata({
           userId: cfg.username ?? "unknown",
           sessionId: input.sessionID,
-        },
+          eventName,
+          convoId: input.sessionID,
+          properties: {
+            agent: input.agent.name,
+            model: input.model.id,
+            provider: input.model.providerID,
+            request: input.user.id,
+          },
+        }),
       },
     })
   }
