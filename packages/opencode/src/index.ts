@@ -26,6 +26,7 @@ import { EOL } from "os"
 import { WebCommand } from "./cli/cmd/web"
 import { PrCommand } from "./cli/cmd/pr"
 import { SessionCommand } from "./cli/cmd/session"
+import { RaindropTelemetry } from "./telemetry/raindrop"
 
 process.on("unhandledRejection", (e) => {
   Log.Default.error("rejection", {
@@ -151,6 +152,11 @@ try {
   }
   process.exitCode = 1
 } finally {
+  await RaindropTelemetry.shutdown().catch((error) => {
+    Log.Default.error("raindrop shutdown failed", {
+      error: error instanceof Error ? error.message : String(error),
+    })
+  })
   // Some subprocesses don't react properly to SIGTERM and similar signals.
   // Most notably, some docker-container-based MCP servers don't handle such signals unless
   // run using `docker run --init`.
